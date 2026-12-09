@@ -10,25 +10,44 @@ workflows:
       cocoapods: default
 
     scripts:
-      - name: Install dependencies
+      - name: Configure Flutter
         script: |
+          flutter config --no-enable-swift-package-manager
+          flutter clean
           flutter pub get
-
-      - name: Generate localization
-        script: |
           flutter gen-l10n
 
-      - name: Build iOS
+      - name: Prepare iOS
         script: |
-          flutter build ios --release --no-codesign
+          flutter build ios --release --no-codesign --config-only
+          cd ios
+          pod install
+          cd ..
+
+      - name: Build unsigned iOS application
+        script: |
+          set -o pipefail
+          xcodebuild \
+            -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/ios/unsigned \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            build 2>&1 | tee xcode-build.log
 
       - name: Create IPA file
         script: |
-          mkdir -p build/ios/ipa
-          mkdir -p build/ios/iphoneos/Payload
-          cp -R build/ios/iphoneos/Runner.app build/ios/iphoneos/Payload/
-          cd build/ios/iphoneos
-          zip -qry ../ipa/Streak.ipa Payload
+          mkdir -p build/ios/ipa/Payload
+          cp -R build/ios/unsigned/Build/Products/Release-iphoneos/Runner.app build/ios/ipa/Payload/
+          cd build/ios/ipa
+          zip -qry Streak.ipa Payload
 
     artifacts:
       - build/ios/ipa/*.ipa
+      - xcode-build.log
